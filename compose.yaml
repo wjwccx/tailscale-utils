@@ -35,7 +35,8 @@ services:
       - tailscale
     entrypoint: | 
       sh -c "
-        iptables -t nat -A POSTROUTING -s ${NODE_SUBNET_RANGE} -o tailscale0 -j MASQUERADE && 
+        ( iptables-nft -w 5 -t nat -C POSTROUTING -s ${NODE_SUBNET_RANGE} -o tailscale0 -j MASQUERADE 2>/dev/null ||
+          iptables-nft -w 5 -t nat -A POSTROUTING -s ${NODE_SUBNET_RANGE} -o tailscale0 -j MASQUERADE ) &&
         echo 'The SNAT is built up now. Sleeping ...' && 
         sleep infinity
       "
