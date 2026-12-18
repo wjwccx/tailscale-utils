@@ -16,30 +16,18 @@ services:
     volumes:
       - ./data:/var/lib/tailscale
       - /etc/localtime:/etc/localtime:ro
+    entrypoint:
+      # 先用 iptables-nft 装入子网回程的 SNAT 规则，再启动tailscale
+      - /bin/sh
+      - -ec
+      - |
+        iptables-nft -w 5 -t nat -C POSTROUTING -s "${NODE_SUBNET_RANGE}" -o tailscale0 -j MASQUERADE 2>/dev/null ||
+          iptables-nft -w 5 -t nat -A POSTROUTING -s "${NODE_SUBNET_RANGE}" -o tailscale0 -j MASQUERADE
+        exec /usr/local/bin/containerboot
     networks: ["subnet"]
     cap_add:
       - NET_ADMIN
       - SYS_MODULE  ###
-
-  tailscale-nat:
-    image: alpine-utils:250808
-    build:
-      context: ./
-      dockerfile: Dockerfile
-    container_name: tailscale-nat
-    restart: unless-stopped
-    network_mode: "service:tailscale"
-    cap_add:
-      - NET_ADMIN
-    depends_on:
-      - tailscale
-    entrypoint: | 
-      sh -c "
-        ( iptables-nft -w 5 -t nat -C POSTROUTING -s ${NODE_SUBNET_RANGE} -o tailscale0 -j MASQUERADE 2>/dev/null ||
-          iptables-nft -w 5 -t nat -A POSTROUTING -s ${NODE_SUBNET_RANGE} -o tailscale0 -j MASQUERADE ) &&
-        echo 'The SNAT is built up now. Sleeping ...' && 
-        sleep infinity
-      "
 
   route-watcher:
     image: alpine-utils:250808
@@ -56,7 +44,9 @@ services:
       - ./route_watcher.sh:/watcher.sh:ro
     network_mode: "service:tailscale"  # 共享tailscale的网络栈，ROUTE_VIA就可以是默认的本机IP
     depends_on:
-      - tailscale-nat
+      tailscale:
+        condition: service_started
+        restart: true
     entrypoint: "bash -u /watcher.sh"
 
   dns-watcher:
@@ -75,6 +65,8 @@ services:
       - ./dns_watcher.sh:/watcher.sh:ro
     network_mode: "service:tailscale"
     depends_on:
-      - tailscale-nat
+      tailscale:
+        condition: service_started
+        restart: true
     entrypoint: "bash -u /watcher.sh"
 
