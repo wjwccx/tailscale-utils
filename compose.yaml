@@ -11,6 +11,8 @@ services:
     environment:
       - TS_AUTHKEY=$TS_AUTHKEY
       - TS_EXTRA_ARGS=--login-server=$TS_SERVER --hostname=$TS_NODE_NAME --accept-dns --accept-routes --advertise-routes=$NODE_SUBNET_RANGE  # 内网转发声明
+      - TS_STATE_DIR=/var/lib/tailscale  # 将节点身份和登录状态持久化到宿主机 ./data
+      - TS_AUTH_ONCE=true  # 启动时沿用有效的登录状态，仅在需要登录时认证
       - TS_USERSPACE=false
       - TZ=Asia/Shanghai
     volumes:
